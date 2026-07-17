@@ -41,6 +41,10 @@ A web application for detecting diseases in mango leaves using deep learning.
 ```bash
 python app.py
 ```
+Or try
+```
+run.sh
+```
 
 Open your browser and go to: http://localhost:5000
 
