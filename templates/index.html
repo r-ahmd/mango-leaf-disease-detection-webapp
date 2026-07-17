@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mango Leaf Disease Detection</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Mango Leaf Disease Detection</h1>
+            <p>Upload a mango leaf image to detect diseases and get treatment recommendations</p>
+        </header>
+        
+        <div class="upload-section">
+            <div class="upload-area" id="uploadArea">
+                <input type="file" id="imageInput" accept="image/*" hidden>
+                <div class="upload-content">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                        <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                        <polyline points="21 15 16 10 5 21"></polyline>
+                    </svg>
+                    <p>Drag & drop an image here or click to select</p>
+                    <button class="btn" id="selectBtn">Select Image</button>
+                </div>
+            </div>
+            
+            <div class="preview" id="preview" style="display: none;">
+                <img id="previewImage" src="" alt="Preview">
+                <button class="btn btn-secondary" id="clearBtn">Clear</button>
+                <button class="btn btn-primary" id="predictBtn">Analyze Disease</button>
+            </div>
+        </div>
+        
+        <div class="loading" id="loading" style="display: none;">
+            <div class="spinner"></div>
+            <p>Analyzing image...</p>
+        </div>
+        
+        <div class="results" id="results" style="display: none;">
+            <h2>Analysis Results</h2>
+            
+            <div class="result-card">
+                <div class="result-header">
+                    <span class="disease-name" id="diseaseName"></span>
+                    <span class="confidence" id="confidence"></span>
+                </div>
+                
+                <div class="result-details">
+                    <div class="detail-item">
+                        <label>Severity Level</label>
+                        <span id="severity"></span>
+                    </div>
+                    <div class="detail-item">
+                        <label>Infection Rate</label>
+                        <span id="infection"></span>
+                    </div>
+                    <div class="detail-item">
+                        <label>Recovery Chance</label>
+                        <span id="recovery"></span>
+                    </div>
+                </div>
+                
+                <div class="treatment" id="treatmentSection">
+                    <h3>Recommended Treatment</h3>
+                    <ul id="medicineList"></ul>
+                </div>
+            </div>
+        </div>
+        
+        {% if samples %}
+        <div class="samples-section">
+            <h2>Sample Images</h2>
+            <p>Click on a sample to test the detector</p>
+            <div class="samples-grid">
+                {% for sample in samples[:10] %}
+                <div class="sample-item" data-sample="{{ sample }}">
+                    <img src="{{ url_for('static', filename='samples/' + sample) }}" alt="{{ sample }}">
+                    <span>{{ sample.split('.')[0] }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    
+    <script>
+        const uploadArea = document.getElementById('uploadArea');
+        const imageInput = document.getElementById('imageInput');
+        const selectBtn = document.getElementById('selectBtn');
+        const preview = document.getElementById('preview');
+        const previewImage = document.getElementById('previewImage');
+        const clearBtn = document.getElementById('clearBtn');
+        const predictBtn = document.getElementById('predictBtn');
+        const loading = document.getElementById('loading');
+        const results = document.getElementById('results');
+        
+        let selectedFile = null;
+        
+        // Click to select
+        selectBtn.addEventListener('click', () => imageInput.click());
+        uploadArea.addEventListener('click', (e) => {
+            if (e.target === uploadArea || e.target.parentElement === uploadArea) {
+                imageInput.click();
+            }
+        });
+        
+        // Drag and drop
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            if (e.dataTransfer.files.length) {
+                handleFile(e.dataTransfer.files[0]);
+            }
+        });
+        
+        // File input change
+        imageInput.addEventListener('change', (e) => {
+            if (e.target.files.length) {
+                handleFile(e.target.files[0]);
+            }
+        });
+        
+        function handleFile(file) {
+            if (!file.type.startsWith('image/')) {
+                alert('Please select an image file');
+                return;
+            }
+            selectedFile = file;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                previewImage.src = e.target.result;
+                uploadArea.style.display = 'none';
+                preview.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        // Clear selection
+        clearBtn.addEventListener('click', () => {
+            selectedFile = null;
+            imageInput.value = '';
+            uploadArea.style.display = 'block';
+            preview.style.display = 'none';
+            results.style.display = 'none';
+        });
+        
+        // Predict
+        predictBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+            
+            loading.style.display = 'flex';
+            results.style.display = 'none';
+            
+            const formData = new FormData();
+            formData.append('image', selectedFile);
+            
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+                
+                if (data.error) {
+                    alert(data.error);
+                    return;
+                }
+                
+                displayResults(data);
+            } catch (err) {
+                alert('Error analyzing image: ' + err.message);
+            } finally {
+                loading.style.display = 'none';
+            }
+        });
+        
+        function displayResults(data) {
+            document.getElementById('diseaseName').textContent = data.disease;
+            document.getElementById('confidence').textContent = data.confidence + '%';
+            document.getElementById('severity').textContent = data.severity;
+            document.getElementById('infection').textContent = data.infection_percentage + '%';
+            document.getElementById('recovery').textContent = data.recovery;
+            
+            const medicineList = document.getElementById('medicineList');
+            medicineList.innerHTML = '';
+            data.medicine.forEach(med => {
+                const li = document.createElement('li');
+                li.textContent = med;
+                medicineList.appendChild(li);
+            });
+            
+            results.style.display = 'block';
+        }
+        
+        // Sample images click
+        document.querySelectorAll('.sample-item').forEach(item => {
+            item.addEventListener('click', async () => {
+                const sampleName = item.dataset.sample;
+                loading.style.display = 'flex';
+                results.style.display = 'none';
+                
+                try {
+                    const response = await fetch('/predict-sample', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({sample: sampleName})
+                    });
+                    const data = await response.json();
+                    displayResults(data);
+                } catch (err) {
+                    alert('Error: ' + err.message);
+                } finally {
+                    loading.style.display = 'none';
+                }
+            });
+        });
+    </script>
+</body>
+</html>
