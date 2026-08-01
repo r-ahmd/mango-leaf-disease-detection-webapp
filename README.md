@@ -47,6 +47,7 @@ run.sh
 ```
 
 Open your browser and go to: http://localhost:5000
+You can just run the run.sh file as a program to deploy the project
 
 ## How It Works
 
